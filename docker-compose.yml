@@ -1,0 +1,86 @@
+services:
+  # =============== PostgreSQL 17 ===============
+  postgres:
+    image: postgres:17-alpine
+    container_name: pgdb
+    restart: unless-stopped
+    logging:
+      driver: "none"
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${DB_PORT}:5432"
+
+  # =============== Auth Service ===============
+  auth:
+    build:
+      context: ./auth
+      dockerfile: Dockerfile
+      network: host
+    logging:
+      driver: "none"
+    container_name: auth_api
+    restart: unless-stopped
+    environment:
+      # DB settings
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      DB_ADDRESS: "127.0.0.1:${DB_PORT}"
+      # API settings
+      BOT_TOKEN: ${BOT_TOKEN}
+      SECRET_KEY: ${SECRET_KEY}
+      PORT: ${AUTH_API_PORT}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    network_mode: "host"
+
+  # =============== Bot Service ===============
+  bot:
+    build:
+      context: ./bot
+      dockerfile: Dockerfile
+      network: host
+    logging:
+      driver: "none"
+    container_name: bot
+    restart: unless-stopped
+    environment:
+      # DB settings
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      DB_ADDRESS: "127.0.0.1:${DB_PORT}"
+      # Bot specific
+      BOT_TOKEN: ${BOT_TOKEN}
+      DEFAULT_PRICE: ${DEFAULT_PRICE}
+      DEFAULT_EXTENSION_TIME: ${DEFAULT_EXTENSION_TIME}
+      # Payment system settings
+      YOO_PAYMENT_TOKEN: ${YOO_PAYMENT_TOKEN}
+      YOO_ACCOUNT: ${YOO_ACCOUNT}
+      # Skin service settings
+      SKIN_CAPE_PATH: /src/storage/textures
+      SKIN_CAPE_NETPATH: ${SKIN_CAPE_NETPATH}
+      # GML app settings
+      GML_APP_TOKEN: ${GML_APP_TOKEN}
+      GML_API_URL: ${GML_API_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    network_mode: "host"
+    volumes:
+      - ${SKIN_CAPE_PATH}:/src/storage/textures
+
+volumes:
+  postgres_data:
+    driver: local
